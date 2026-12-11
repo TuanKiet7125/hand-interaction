@@ -16,6 +16,13 @@ const STEPS = [
   { icon: '💨', title: 'Thả & ném', text: 'Mở ngón để thả — vật lơ lửng tại chỗ. Vung tay rồi mở ngón để ném.' },
 ];
 
+const UI_GESTURES: [string, string][] = [
+  ['🤏', 'Chụm trên một nút = bấm nút'],
+  ['✋', 'Giữ tay yên trên nút 1 giây = bấm nút'],
+  ['✊', 'Nắm tay, giữ 1 giây = Reset vật thể'],
+  ['✌', 'Giơ hai ngón, giữ 1 giây = Ẩn/hiện chữ'],
+];
+
 export function Instructions({ onStartCamera, cameraAvailable, cameraHint }: InstructionsProps) {
   const showHelp = useInteractionStore((s) => s.showHelp);
   const setShowHelp = useInteractionStore((s) => s.setShowHelp);
@@ -34,7 +41,7 @@ export function Instructions({ onStartCamera, cameraAvailable, cameraHint }: Ins
   if (!showHelp) return null;
 
   return (
-    <div className={styles.backdrop} onPointerDown={(e) => e.target === e.currentTarget && setShowHelp(false)}>
+    <div className={styles.backdrop} data-air-ui onPointerDown={(e) => e.target === e.currentTarget && setShowHelp(false)}>
       <div className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby="help-title">
         <p className={styles.eyebrow}>Hand Interaction Lab</p>
         <h2 id="help-title" className={styles.dialogTitle}>
@@ -53,6 +60,14 @@ export function Instructions({ onStartCamera, cameraAvailable, cameraHint }: Ins
             </li>
           ))}
         </ol>
+        <h3 className={styles.subheading}>Điều khiển giao diện bằng tay</h3>
+        <ul className={styles.gestureList}>
+          {UI_GESTURES.map(([icon, text]) => (
+            <li key={text}>
+              <span aria-hidden>{icon}</span> {text}
+            </li>
+          ))}
+        </ul>
         <p className={styles.privacy}>
           <span aria-hidden>🔒</span> Video được xử lý cục bộ trên thiết bị; không được tải lên máy chủ. Camera chỉ bật
           khi bạn bấm nút.

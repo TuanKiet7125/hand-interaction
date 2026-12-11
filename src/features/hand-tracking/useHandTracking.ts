@@ -2,7 +2,7 @@ import { useEffect, type RefObject } from 'react';
 import type { HandLandmarker, HandLandmarkerResult } from '@mediapipe/tasks-vision';
 import { liveHand, useInteractionStore } from '../../store/interactionStore';
 import { getHandLandmarker } from './handLandmarker';
-import { measurePinch, nextPinchState } from './gestures';
+import { classifyGesture, measurePinch, nextPinchState } from './gestures';
 import type { HandLabel, TrackedHand } from './types';
 
 /** How often the React-visible summary (FPS, hands, pinch) is refreshed. */
@@ -53,7 +53,7 @@ export function useHandTracking(videoRef: RefObject<HTMLVideoElement | null>) {
         const { ratio, point } = measurePinch(landmarks, aspect);
         const pinching = nextPinchState(pinchState.get(key) ?? false, ratio);
         pinchState.set(key, pinching);
-        return { landmarks, label, score: category?.score ?? 0, pinchRatio: ratio, pinching, pinchPoint: point };
+        return { landmarks, label, score: category?.score ?? 0, pinchRatio: ratio, pinching, pinchPoint: point, gesture: classifyGesture(landmarks, aspect) };
       });
       if (hands.length === 0) pinchState.clear();
 

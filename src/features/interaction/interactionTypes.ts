@@ -2,6 +2,7 @@ import type { Object3D, Plane, Quaternion, Vector3 } from 'three';
 import type { RapierRigidBody } from '@react-three/rapier';
 import type { Vec2 } from '../../lib/math';
 import type { HandLabel } from '../hand-tracking/types';
+import type { StaticGesture } from '../hand-tracking/gestures';
 import type { InputSource } from '../../store/interactionStore';
 
 /**
@@ -20,6 +21,7 @@ export interface InputSample {
   /** Screen-space angle of wrist → middle MCP, or null for pointer input. */
   roll: number | null;
   handLabel: HandLabel | null;
+  gesture: StaticGesture;
 }
 
 export interface DraggableEntry {

@@ -45,6 +45,32 @@ export function measurePinch(landmarks: NormalizedLandmark[], aspect: number): P
   };
 }
 
+export type StaticGesture = 'none' | 'open' | 'fist' | 'victory';
+
+/** [tip, PIP joint] for index, middle, ring, pinky. */
+const FINGERS: ReadonlyArray<readonly [number, number]> = [
+  [8, 6],
+  [12, 10],
+  [16, 14],
+  [20, 18],
+];
+
+/**
+ * Rough static hand pose from landmarks: a finger counts as extended when its
+ * tip is clearly farther from the wrist than its middle (PIP) joint.
+ */
+export function classifyGesture(landmarks: NormalizedLandmark[], aspect: number): StaticGesture {
+  const wrist = landmarks[WRIST];
+  const extended = FINGERS.map(
+    ([tip, pip]) => distance(wrist, landmarks[tip], aspect) > distance(wrist, landmarks[pip], aspect) * 1.15,
+  );
+  const count = extended.filter(Boolean).length;
+  if (count === 0) return 'fist';
+  if (extended[0] && extended[1] && !extended[2] && !extended[3]) return 'victory';
+  if (count === 4) return 'open';
+  return 'none';
+}
+
 /** Hysteresis: start below PINCH_START_RATIO, hold until above PINCH_END_RATIO. */
 export function nextPinchState(wasPinching: boolean, ratio: number): boolean {
   return wasPinching ? ratio < PINCH_END_RATIO : ratio < PINCH_START_RATIO;

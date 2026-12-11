@@ -36,7 +36,7 @@ export function StatusPanel() {
       : tracking.hands.map((h) => `${HAND_LABEL[h.label]}${h.pinching ? ' · pinch' : ''}`).join(', ');
 
   return (
-    <section className={styles.status} aria-label="Trạng thái">
+    <section className={styles.status} aria-label="Trạng thái" data-air-ui>
       <dl className={styles.chips}>
         <div className={styles.chip} data-state={cameraStatus}>
           <dt>Camera</dt>

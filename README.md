@@ -25,6 +25,17 @@ Video được xử lý cục bộ trên thiết bị; không được tải lê
 | Mở ngón | Thả vật (vật lơ lửng tại chỗ, không trọng lực); vung tay rồi mở ngón để ném |
 | Vuốt nhanh tay (không chụm) qua vật | Vật quay theo hướng vuốt, như gạt quả địa cầu |
 | Bật chế độ **2 tay** | Mỗi tay có con trỏ riêng và cầm/kéo/ném/vuốt một vật độc lập |
+
+### Điều khiển giao diện bằng tay (thay chuột)
+
+| Cử chỉ | Kết quả |
+|---|---|
+| Chụm khi con trỏ tay ở trên một nút | Bấm nút |
+| Giữ tay yên trên một nút ~1 giây (vòng tiến trình chạy) | Bấm nút |
+| ✊ Nắm tay, giữ 1 giây | Reset vật thể |
+| ✌ Giơ hai ngón, giữ 1 giây | Ẩn/hiện chữ |
+
+Khi con trỏ tay nằm trên thanh nút, bảng trạng thái hoặc hộp hướng dẫn, cảnh 3D phía sau bỏ qua tay đó nên không vô tình cầm vật. Logic nằm trong [AirCursorLayer.tsx](src/components/AirCursorLayer.tsx); nhận dạng tư thế tay tĩnh ở `classifyGesture` trong [gestures.ts](src/features/hand-tracking/gestures.ts).
 | Không có camera | Dùng chuột/cảm ứng: nhấn giữ = chụm |
 | Nút **Ẩn chữ** hoặc phím **H** | Ẩn/hiện tiêu đề, bảng trạng thái và dòng bảo mật (được nhớ lại lần sau) |
 

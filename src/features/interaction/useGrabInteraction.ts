@@ -6,7 +6,7 @@ import { clamp, wrapAngle, type Vec2 } from '../../lib/math';
 import { AngleSmoother, PointSmoother } from '../hand-tracking/smoothing';
 import { MIDDLE_FINGER_MCP, WRIST } from '../hand-tracking/gestures';
 import type { HandLabel } from '../hand-tracking/types';
-import { liveHand, livePointer, useInteractionStore, type InputSource } from '../../store/interactionStore';
+import { liveCursors, liveHand, livePointer, useInteractionStore, type InputSource } from '../../store/interactionStore';
 import { sceneBounds, CAMERA_TARGET } from '../../scene/bounds';
 import { stageToNdc, videoToStage, type VideoLayout } from './coordinateMapping';
 import {
@@ -103,6 +103,7 @@ function readHandSamples(width: number, height: number): InputSample[] {
       pinching: hand.pinching,
       roll: Math.atan2(mcp.y - wrist.y, mcp.x - wrist.x),
       handLabel: hand.label,
+      gesture: hand.gesture,
     };
   });
 }
@@ -132,6 +133,7 @@ function assignInputs(agents: Agent[], width: number, height: number): (InputSam
         pinching: livePointer.down,
         roll: null,
         handLabel: null,
+        gesture: 'none',
       };
     }
     return result;
@@ -347,9 +349,18 @@ export function useGrabInteraction(cursorRefs: RefObject<HandCursorHandle | null
   };
 
   /** Runs the NO_HAND / TRACKING / GRABBING state machine for one agent. */
-  const updateAgent = (agent: Agent, input: InputSample | null, cursor: HandCursorHandle | null, now: number) => {
+  const updateAgent = (
+    agent: Agent,
+    index: number,
+    input: InputSample | null,
+    cursor: HandCursorHandle | null,
+    now: number,
+  ) => {
+    const screen = liveCursors[index];
     // ── NO_HAND ───────────────────────────────────────────────
     if (!input) {
+      screen.active = false;
+      screen.overUi = false;
       if (agent.grab) {
         agent.lostAt ??= now;
         if (now - agent.lostAt > LOST_HAND_RELEASE_MS) releaseGrab(agent, false);
@@ -376,6 +387,25 @@ export function useGrabInteraction(cursorRefs: RefObject<HandCursorHandle | null
     agent.raycaster.setFromCamera(tmp.ndc, camera);
     const pinchStarted = input.pinching && !agent.prevPinch;
     agent.prevPinch = input.pinching;
+
+    // Publish the hand cursor in client pixels for the DOM air-cursor layer.
+    // (The mouse already drives the DOM natively, so only hands are published.)
+    screen.active = input.source === 'hand';
+    screen.x = ((p.x + 1) / 2) * size.width;
+    screen.y = ((1 - p.y) / 2) * size.height;
+    screen.pinching = input.pinching;
+    screen.gesture = input.gesture;
+    screen.grabbing = agent.grab !== null;
+    if (!screen.active) screen.overUi = false;
+
+    // Pointing at buttons / panels: the UI layer handles it, the 3D scene ignores it.
+    if (screen.overUi && !agent.grab) {
+      agent.mode = 'TRACKING';
+      agent.hoveredId = null;
+      agent.swipe = null;
+      cursor?.update(null, false, 'idle');
+      return;
+    }
 
     // ── GRABBING ──────────────────────────────────────────────
     const grab = agent.grab;
@@ -437,7 +467,7 @@ export function useGrabInteraction(cursorRefs: RefObject<HandCursorHandle | null
 
     const list = agents.current;
     const inputs = assignInputs(list, size.width, size.height);
-    list.forEach((agent, i) => updateAgent(agent, inputs[i], cursorRefs[i]?.current ?? null, now));
+    list.forEach((agent, i) => updateAgent(agent, i, inputs[i], cursorRefs[i]?.current ?? null, now));
 
     // Publish a compact summary for the UI (store setters ignore unchanged lists).
     tmp.hovered.length = 0;

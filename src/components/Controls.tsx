@@ -23,7 +23,7 @@ export function Controls({ onStart, onStop, onSwitchCamera, cameraAvailable }: C
   const starting = cameraStatus === 'starting';
 
   return (
-    <nav className={styles.controls} aria-label="Điều khiển">
+    <nav className={styles.controls} aria-label="Điều khiển" data-air-ui>
       {running || starting ? (
         <button type="button" className={`${styles.button} ${styles.danger}`} onClick={onStop} aria-label="Tắt camera">
           <span aria-hidden>■</span> Tắt camera

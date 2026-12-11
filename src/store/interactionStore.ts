@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { StaticGesture } from '../features/hand-tracking/gestures';
 import type {
   CameraStatus,
   FacingMode,
@@ -34,6 +35,8 @@ interface InteractionState {
   hoveredIds: string[];
   grabbedIds: string[];
   resetKey: number;
+  /** Short feedback message (e.g. after a gesture shortcut). */
+  toast: { text: string; id: number } | null;
 
   setCamera: (status: CameraStatus, error?: string | null) => void;
   setFacing: (facing: FacingMode) => void;
@@ -47,6 +50,7 @@ interface InteractionState {
   setHovered: (ids: string[]) => void;
   setGrabbed: (ids: string[]) => void;
   resetScene: () => void;
+  showToast: (text: string) => void;
 }
 
 const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((id, i) => id === b[i]);
@@ -78,6 +82,7 @@ export const useInteractionStore = create<InteractionState>((set, get) => ({
   hoveredIds: [],
   grabbedIds: [],
   resetKey: 0,
+  toast: null,
 
   setCamera: (cameraStatus, cameraError = null) =>
     set(cameraStatus === 'running' || cameraStatus === 'starting'
@@ -108,6 +113,7 @@ export const useInteractionStore = create<InteractionState>((set, get) => ({
   setGrabbed: (grabbedIds) => {
     if (!sameIds(get().grabbedIds, grabbedIds)) set({ grabbedIds });
   },
+  showToast: (text) => set((s) => ({ toast: { text, id: (s.toast?.id ?? 0) + 1 } })),
   resetScene: () => set((s) => ({ resetKey: s.resetKey + 1, hoveredIds: [], grabbedIds: [] })),
 }));
 
@@ -119,6 +125,32 @@ export const liveHand: HandFrame = {
   videoHeight: 480,
   mirrored: true,
 };
+
+/**
+ * Hand cursors in screen space, one per interaction agent. Written by the 3D
+ * controller, read by the DOM air-cursor layer, which writes back overUi so
+ * the 3D scene ignores a hand that is pointing at the UI.
+ */
+export interface LiveCursor {
+  active: boolean;
+  /** Client pixels. */
+  x: number;
+  y: number;
+  pinching: boolean;
+  gesture: StaticGesture;
+  grabbing: boolean;
+  overUi: boolean;
+}
+
+export const liveCursors: LiveCursor[] = Array.from({ length: 2 }, () => ({
+  active: false,
+  x: 0,
+  y: 0,
+  pinching: false,
+  gesture: 'none' as StaticGesture,
+  grabbing: false,
+  overUi: false,
+}));
 
 /** Mouse / touch fallback input, used when no hand is visible. */
 export const livePointer = {

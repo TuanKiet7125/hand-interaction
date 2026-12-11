@@ -306,6 +306,107 @@
   color: var(--muted);
 }
 
+/* ── Hand (air) cursor over the UI ─────────────────────── */
+.airCursor {
+  --p: 0;
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 46px;
+  height: 46px;
+  margin: -23px 0 0 -23px;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 30;
+  display: none;
+  filter: drop-shadow(0 0 3px rgba(0, 0, 0, 0.8));
+}
+
+/* Progress ring (dwell / gesture hold); the mask only applies to this child. */
+.airRing {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(var(--accent) calc(var(--p) * 1turn), rgba(255, 255, 255, 0.22) 0);
+  -webkit-mask: radial-gradient(circle, transparent 15px, #000 16px);
+  mask: radial-gradient(circle, transparent 15px, #000 16px);
+}
+
+.airCursor::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.airCursor[data-pinching='true']::after {
+  background: var(--warm);
+  transform: scale(1.4);
+}
+
+.airLabel {
+  position: absolute;
+  top: 52px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(5, 7, 10, 0.8);
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.airLabel:empty {
+  display: none;
+}
+
+.toast {
+  position: fixed;
+  left: 50%;
+  top: calc(18px + var(--safe-top));
+  transform: translateX(-50%);
+  padding: 10px 18px;
+  border: 1px solid rgba(124, 243, 200, 0.4);
+  border-radius: 999px;
+  background: var(--panel-solid);
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 0.9rem;
+  z-index: 25;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+  animation: toastIn 0.2s ease-out;
+}
+
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+}
+
+.subheading {
+  margin: 16px 0 8px;
+  font-size: 0.9rem;
+}
+
+.gestureList {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
 /* ── Small / portrait screens ──────────────────────────── */
 @media (max-width: 720px) {
   .status {
@@ -351,7 +452,8 @@
     display: none;
   }
 
-  .steps {
+  .steps,
+  .gestureList {
     grid-template-columns: 1fr;
   }
 }

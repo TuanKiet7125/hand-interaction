@@ -1,5 +1,6 @@
 import type { NormalizedLandmark } from '@mediapipe/tasks-vision';
 import type { Vec2 } from '../../lib/math';
+import type { StaticGesture } from './gestures';
 
 export type HandLabel = 'Left' | 'Right' | 'Unknown';
 export type FacingMode = 'user' | 'environment';
@@ -18,6 +19,8 @@ export interface TrackedHand {
   pinching: boolean;
   /** Midpoint of thumb tip and index tip, raw video coordinates [0..1]. */
   pinchPoint: Vec2;
+  /** Static hand pose (fist, victory…) used for UI shortcuts. */
+  gesture: StaticGesture;
 }
 
 /**

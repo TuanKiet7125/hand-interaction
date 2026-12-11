@@ -1,9 +1,11 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, type PointerEvent } from 'react';
+import { AirCursorLayer } from '../components/AirCursorLayer';
 import { CameraFeed } from '../components/CameraFeed';
 import { Controls } from '../components/Controls';
 import { Instructions } from '../components/Instructions';
 import { LandmarkOverlay } from '../components/LandmarkOverlay';
 import { StatusPanel } from '../components/StatusPanel';
+import { Toast } from '../components/Toast';
 import { disposeHandLandmarker } from '../features/hand-tracking/handLandmarker';
 import { useCamera } from '../features/hand-tracking/useCamera';
 import { useHandTracking } from '../features/hand-tracking/useHandTracking';
@@ -121,6 +123,8 @@ export function App() {
         cameraAvailable={cameraAvailable}
         cameraHint={CAMERA_HINTS[cameraSupport]}
       />
+      <Toast />
+      <AirCursorLayer />
     </div>
   );
 }

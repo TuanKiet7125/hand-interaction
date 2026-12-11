@@ -22,7 +22,8 @@ Video được xử lý cục bộ trên thiết bị; không được tải lê
 | Chụm ngón cái + ngón trỏ trên một vật | Cầm vật |
 | Giữ chụm, di chuyển tay | Kéo vật trên mặt phẳng song song màn hình |
 | Xoay cổ tay khi đang cầm | Xoay vật quanh trục nhìn |
-| Mở ngón | Thả vật; vung tay rồi mở ngón để ném |
+| Mở ngón | Thả vật (vật lơ lửng tại chỗ, không trọng lực); vung tay rồi mở ngón để ném |
+| Vuốt nhanh tay (không chụm) qua vật | Vật quay theo hướng vuốt, như gạt quả địa cầu |
 | Không có camera | Dùng chuột/cảm ứng: nhấn giữ = chụm |
 | Nút **Ẩn chữ** hoặc phím **H** | Ẩn/hiện tiêu đề, bảng trạng thái và dòng bảo mật (được nhớ lại lần sau) |
 

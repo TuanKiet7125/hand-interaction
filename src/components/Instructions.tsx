@@ -12,7 +12,8 @@ const STEPS = [
   { icon: '☝', title: 'Trỏ', text: 'Đưa tay vào khung hình. Điểm giữa ngón cái và ngón trỏ là con trỏ.' },
   { icon: '🤏', title: 'Chụm để cầm', text: 'Chụm ngón cái + ngón trỏ khi con trỏ ở trên một vật.' },
   { icon: '↔', title: 'Kéo & xoay', text: 'Giữ chụm và di chuyển tay. Xoay cổ tay để xoay vật.' },
-  { icon: '💨', title: 'Thả & ném', text: 'Mở ngón để thả. Vung tay rồi mở ngón để ném.' },
+  { icon: '🌀', title: 'Vuốt để quay', text: 'Không chụm, vuốt nhanh tay qua vật để làm nó quay trên không.' },
+  { icon: '💨', title: 'Thả & ném', text: 'Mở ngón để thả — vật lơ lửng tại chỗ. Vung tay rồi mở ngón để ném.' },
 ];
 
 export function Instructions({ onStartCamera, cameraAvailable, cameraHint }: InstructionsProps) {

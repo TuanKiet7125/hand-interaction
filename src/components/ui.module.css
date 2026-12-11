@@ -255,6 +255,10 @@
   font-size: 0.86rem;
 }
 
+.step:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
 .stepIcon {
   flex: none;
   display: grid;

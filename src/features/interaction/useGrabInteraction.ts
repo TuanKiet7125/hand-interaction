@@ -29,6 +29,14 @@ const PICK_RADIUS = 0.16;
 const OFFSET_DECAY = 0.88;
 const FALL_LIMIT_Y = -5;
 
+/** Swipe-to-spin: a non-pinching cursor moving across an object spins it. */
+const SWIPE_MIN_SPEED = 1.2; // world units / s; slower movement is just hovering
+const SWIPE_GAIN = 1.4;
+const SWIPE_BLEND = 0.35; // how strongly one frame of contact drags the spin
+const SWIPE_RADIUS = 0.5; // approximate object radius
+const MAX_SPIN = 18; // rad / s
+const SWIPE_MAX_GAP_MS = 120;
+
 function chooseHand(hands: TrackedHand[], preferred: string | null): TrackedHand | null {
   if (hands.length === 0) return null;
   if (preferred) {
@@ -113,6 +121,9 @@ export function useGrabInteraction(cursorRef: RefObject<HandCursorHandle | null>
       target: new Vector3(),
       velocity: new Vector3(),
       projected: new Vector3(),
+      swipePlane: new Plane(),
+      swipeHit: new Vector3(),
+      spin: new Vector3(),
       cameraDir: new Vector3(),
       cursorPlane: new Plane(),
       rollQuat: new Quaternion(),
@@ -128,6 +139,8 @@ export function useGrabInteraction(cursorRef: RefObject<HandCursorHandle | null>
     lostAt: null as number | null,
     smoother: new PointSmoother(),
     rollSmoother: new AngleSmoother(),
+    /** Last cursor contact point on the hovered object's camera-facing plane. */
+    swipe: null as { id: string; point: Vector3; t: number; velocity: Vector3 } | null,
   });
 
   const actions = useMemo(() => {
@@ -144,7 +157,7 @@ export function useGrabInteraction(cursorRef: RefObject<HandCursorHandle | null>
         const v = withVelocity ? computeThrowVelocity(grab.samples, tmp.velocity) : tmp.velocity.set(0, 0, 0);
         entry.body.setLinvel({ x: v.x, y: v.y, z: v.z }, true);
         // A little spin in the direction of travel (ω = up × v · k).
-        entry.body.setAngvel({ x: v.z * 0.3, y: 0, z: -v.x * 0.3 }, true);
+        entry.body.setAngvel({ x: v.z * 0.15, y: 0, z: -v.x * 0.15 }, true);
       } catch {
         /* body was removed together with the physics world (reset) */
       }
@@ -209,6 +222,44 @@ export function useGrabInteraction(cursorRef: RefObject<HandCursorHandle | null>
     return best;
   };
 
+  /**
+   * Spins the object under the cursor like a globe: the contact point is
+   * tracked on a camera-facing plane through the object, and the hand's
+   * sliding velocity v there gives the spin ω = (n × v) / r, n toward camera.
+   */
+  const swipeSpin = (id: string | null, now: number) => {
+    const s = state.current;
+    const entry = id ? draggableRegistry.get(id) : undefined;
+    if (!id || !entry) {
+      s.swipe = null;
+      return;
+    }
+    const t = entry.body.translation();
+    camera.getWorldDirection(tmp.cameraDir).negate(); // n: toward the camera
+    tmp.swipePlane.setFromNormalAndCoplanarPoint(tmp.cameraDir, tmp.projected.set(t.x, t.y, t.z));
+    if (!tmp.raycaster.ray.intersectPlane(tmp.swipePlane, tmp.swipeHit)) return;
+
+    const prev = s.swipe;
+    if (!prev || prev.id !== id || now - prev.t > SWIPE_MAX_GAP_MS) {
+      s.swipe = { id, point: tmp.swipeHit.clone(), t: now, velocity: new Vector3() };
+      return;
+    }
+    const dt = (now - prev.t) / 1000;
+    if (dt <= 0) return;
+    // Hand data arrives at ~30 Hz while we render at 60+, so smooth the velocity.
+    tmp.spin.copy(tmp.swipeHit).sub(prev.point).divideScalar(dt);
+    prev.velocity.lerp(tmp.spin, 0.5);
+    prev.point.copy(tmp.swipeHit);
+    prev.t = now;
+
+    if (prev.velocity.length() < SWIPE_MIN_SPEED) return;
+    tmp.spin.crossVectors(tmp.cameraDir, prev.velocity).multiplyScalar(SWIPE_GAIN / SWIPE_RADIUS);
+    const w = entry.body.angvel();
+    tmp.projected.set(w.x, w.y, w.z).lerp(tmp.spin, SWIPE_BLEND);
+    if (tmp.projected.length() > MAX_SPIN) tmp.projected.setLength(MAX_SPIN);
+    entry.body.setAngvel({ x: tmp.projected.x, y: tmp.projected.y, z: tmp.projected.z }, true);
+  };
+
   const respawnFallen = () => {
     draggableRegistry.forEach((entry, id) => {
       if (state.current.grab?.id === id) return;
@@ -238,6 +289,7 @@ export function useGrabInteraction(cursorRef: RefObject<HandCursorHandle | null>
       }
       if (!s.grab) s.mode = 'NO_HAND';
       s.prevPinch = false;
+      s.swipe = null;
       s.smoother.reset();
       store.setHovered(null);
       store.setInputSource('none');
@@ -306,6 +358,11 @@ export function useGrabInteraction(cursorRef: RefObject<HandCursorHandle | null>
     }
     cursor?.update(cursorPoint, input.pinching, picked ? 'hover' : 'idle');
 
-    if (pinchStarted && picked) actions.beginGrab(picked.id, input, camera, now);
+    if (pinchStarted && picked) {
+      s.swipe = null;
+      actions.beginGrab(picked.id, input, camera, now);
+      return;
+    }
+    swipeSpin(picked && picked.point && !input.pinching ? picked.id : null, now);
   });
 }

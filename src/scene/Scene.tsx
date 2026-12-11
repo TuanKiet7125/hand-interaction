@@ -38,7 +38,7 @@ function SceneObjects() {
       id: `${shape.kind}-${i}`,
       position: [
         -spread + (spread * 2 * i) / (SHAPES.length - 1),
-        2.2 + (i % 2) * 1.2,
+        1.4 + (i % 2) * 1.3,
         (i % 3) * 0.4 - 0.4,
       ],
     }));
@@ -61,7 +61,7 @@ export function Scene() {
       <CameraRig />
       <SceneLights />
       <Suspense fallback={null}>
-        <Physics key={resetKey} gravity={[0, -9.81, 0]}>
+        <Physics key={resetKey} gravity={[0, 0, 0]}>
           <Ground />
           <SceneObjects />
           <InteractionController />

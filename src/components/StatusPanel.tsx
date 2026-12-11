@@ -14,7 +14,7 @@ function useStatusMessage(): { text: string; tone: 'info' | 'busy' | 'error' | '
   }
   if (s.cameraStatus === 'running') {
     if (s.tracking.hands.length === 0) return { text: 'Đưa bàn tay vào khung hình.', tone: 'info' };
-    if (s.hoveredId) return { text: 'Chụm ngón cái và ngón trỏ để cầm vật.', tone: 'ok' };
+    if (s.hoveredId) return { text: 'Chụm ngón cái và ngón trỏ để cầm vật — hoặc vuốt qua để làm nó quay.', tone: 'ok' };
     return { text: 'Di chuyển con trỏ tới một vật thể.', tone: 'info' };
   }
   return { text: 'Bấm “Bật camera” để điều khiển bằng tay — hoặc dùng chuột/cảm ứng để thử ngay.', tone: 'info' };

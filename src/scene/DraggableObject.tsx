@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, type RefObject } from 'react';
+import { memo, useEffect, useMemo, useRef, type RefObject } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { RigidBody, type RapierRigidBody } from '@react-three/rapier';
 import type { Mesh } from 'three';
@@ -70,10 +70,22 @@ const COLLIDERS = {
 export const DraggableObject = memo(function DraggableObject({ id, kind, color, position }: DraggableObjectProps) {
   const body = useRef<RapierRigidBody>(null);
   const mesh = useRef<Mesh>(null);
+  const phase = useMemo(() => Math.random() * Math.PI * 2, []);
+
+  // Idle bob: a small vertical force oscillation (zero on average), so objects
+  // hover gently without drifting away. Skipped while held.
+  useFrame(({ clock }, delta) => {
+    const b = body.current;
+    if (!b || useInteractionStore.getState().grabbedId === id) return;
+    const accel = Math.cos(clock.elapsedTime * 1.3 + phase) * 0.35;
+    b.applyImpulse({ x: 0, y: accel * b.mass() * Math.min(delta, 0.05), z: 0 }, true);
+  });
 
   useEffect(() => {
     if (!body.current || !mesh.current) return;
     draggableRegistry.set(id, { body: body.current, mesh: mesh.current, spawn: position });
+    // A slow initial tumble so the floating objects feel alive.
+    body.current.setAngvel({ x: Math.sin(phase) * 0.4, y: 0.5, z: Math.cos(phase) * 0.3 }, true);
     return () => {
       draggableRegistry.delete(id);
     };
@@ -85,10 +97,10 @@ export const DraggableObject = memo(function DraggableObject({ id, kind, color, 
       ref={body}
       position={position}
       colliders={COLLIDERS[kind]}
-      restitution={0.35}
-      friction={0.8}
-      linearDamping={0.15}
-      angularDamping={0.25}
+      restitution={0.6}
+      friction={0.5}
+      linearDamping={1.1}
+      angularDamping={0.45}
       ccd
     >
       <ObjectMesh id={id} kind={kind} color={color} meshRef={mesh} />

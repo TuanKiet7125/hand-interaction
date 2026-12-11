@@ -92,6 +92,7 @@
   justify-content: center;
   gap: 8px;
   padding: 8px;
+  width: max-content;
   max-width: calc(100vw - 24px);
   border: 1px solid var(--border);
   border-radius: 999px;

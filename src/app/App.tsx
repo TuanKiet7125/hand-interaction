@@ -8,7 +8,7 @@ import { disposeHandLandmarker } from '../features/hand-tracking/handLandmarker'
 import { useCamera } from '../features/hand-tracking/useCamera';
 import { useHandTracking } from '../features/hand-tracking/useHandTracking';
 import { detectCameraSupport, detectWebGL } from '../lib/support';
-import { livePointer } from '../store/interactionStore';
+import { livePointer, useInteractionStore } from '../store/interactionStore';
 import styles from './App.module.css';
 
 // three + rapier are the bulk of the bundle; load them after the UI paints.
@@ -46,6 +46,18 @@ export function App() {
   useHandTracking(videoRef);
 
   useEffect(() => () => void disposeHandLandmarker(), []);
+
+  const hideOverlays = useInteractionStore((s) => s.hideOverlays);
+  // Keyboard shortcut H toggles the on-screen text overlays.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'h' || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.target instanceof HTMLElement && e.target.closest('input, textarea, [contenteditable]')) return;
+      useInteractionStore.getState().toggleOverlays();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   if (!webgl) return <WebGLFallback />;
 
@@ -86,19 +98,24 @@ export function App() {
         </Suspense>
       </div>
 
-      <header className={styles.header}>
-        <h1 className={styles.title}>Hand Interaction Lab</h1>
-        <p className={styles.subtitle}>MediaPipe hand tracking · React Three Fiber · Rapier physics</p>
-      </header>
-
-      <StatusPanel />
+      {!hideOverlays && (
+        <>
+          <header className={styles.header}>
+            <h1 className={styles.title}>Hand Interaction Lab</h1>
+            <p className={styles.subtitle}>MediaPipe hand tracking · React Three Fiber · Rapier physics</p>
+          </header>
+          <StatusPanel />
+        </>
+      )}
       <Controls
         onStart={startCamera}
         onStop={stop}
         onSwitchCamera={switchFacing}
         cameraAvailable={cameraAvailable}
       />
-      <p className={styles.privacy}>🔒 Video được xử lý cục bộ trên thiết bị; không được tải lên máy chủ.</p>
+      {!hideOverlays && (
+        <p className={styles.privacy}>🔒 Video được xử lý cục bộ trên thiết bị; không được tải lên máy chủ.</p>
+      )}
       <Instructions
         onStartCamera={startCamera}
         cameraAvailable={cameraAvailable}

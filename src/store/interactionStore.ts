@@ -26,6 +26,8 @@ interface InteractionState {
   showSkeleton: boolean;
   numHands: 1 | 2;
   showHelp: boolean;
+  /** Hide the on-screen header, status panel and privacy line. */
+  hideOverlays: boolean;
   tracking: TrackingSummary;
   inputSource: InputSource;
   hoveredId: string | null;
@@ -38,11 +40,22 @@ interface InteractionState {
   toggleSkeleton: () => void;
   setNumHands: (n: 1 | 2) => void;
   setShowHelp: (show: boolean) => void;
+  toggleOverlays: () => void;
   setTracking: (tracking: TrackingSummary) => void;
   setInputSource: (source: InputSource) => void;
   setHovered: (id: string | null) => void;
   setGrabbed: (id: string | null) => void;
   resetScene: () => void;
+}
+
+const HIDE_OVERLAYS_KEY = 'hand-lab:hide-overlays';
+
+function readHideOverlays(): boolean {
+  try {
+    return localStorage.getItem(HIDE_OVERLAYS_KEY) === '1';
+  } catch {
+    return false;
+  }
 }
 
 const EMPTY_TRACKING: TrackingSummary = { hands: [], fps: 0, inferenceMs: 0 };
@@ -56,6 +69,7 @@ export const useInteractionStore = create<InteractionState>((set, get) => ({
   showSkeleton: true,
   numHands: 1,
   showHelp: true,
+  hideOverlays: readHideOverlays(),
   tracking: EMPTY_TRACKING,
   inputSource: 'none',
   hoveredId: null,
@@ -71,6 +85,16 @@ export const useInteractionStore = create<InteractionState>((set, get) => ({
   toggleSkeleton: () => set((s) => ({ showSkeleton: !s.showSkeleton })),
   setNumHands: (numHands) => set({ numHands }),
   setShowHelp: (showHelp) => set({ showHelp }),
+  toggleOverlays: () =>
+    set((s) => {
+      const hideOverlays = !s.hideOverlays;
+      try {
+        localStorage.setItem(HIDE_OVERLAYS_KEY, hideOverlays ? '1' : '0');
+      } catch {
+        /* storage unavailable (private mode) */
+      }
+      return { hideOverlays };
+    }),
   setTracking: (tracking) => set({ tracking }),
   setInputSource: (inputSource) => {
     if (get().inputSource !== inputSource) set({ inputSource });

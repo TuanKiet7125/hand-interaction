@@ -16,6 +16,8 @@ export function Controls({ onStart, onStop, onSwitchCamera, cameraAvailable }: C
   const setNumHands = useInteractionStore((s) => s.setNumHands);
   const resetScene = useInteractionStore((s) => s.resetScene);
   const setShowHelp = useInteractionStore((s) => s.setShowHelp);
+  const hideOverlays = useInteractionStore((s) => s.hideOverlays);
+  const toggleOverlays = useInteractionStore((s) => s.toggleOverlays);
 
   const running = cameraStatus === 'running';
   const starting = cameraStatus === 'starting';
@@ -68,6 +70,17 @@ export function Controls({ onStart, onStop, onSwitchCamera, cameraAvailable }: C
         aria-label="Nhận diện hai tay"
       >
         <span aria-hidden>{numHands}</span> <span className={styles.label}>tay</span>
+      </button>
+      <button
+        type="button"
+        className={`${styles.button} ${hideOverlays ? styles.active : ''}`}
+        onClick={toggleOverlays}
+        aria-pressed={hideOverlays}
+        aria-label={hideOverlays ? 'Hiện thanh hướng dẫn (phím H)' : 'Ẩn thanh hướng dẫn (phím H)'}
+        title={hideOverlays ? 'Hiện thanh hướng dẫn (H)' : 'Ẩn thanh hướng dẫn (H)'}
+      >
+        <span aria-hidden>{hideOverlays ? '◉' : '◎'}</span>{' '}
+        <span className={styles.label}>{hideOverlays ? 'Hiện chữ' : 'Ẩn chữ'}</span>
       </button>
       <button type="button" className={styles.button} onClick={() => setShowHelp(true)} aria-label="Xem hướng dẫn">
         <span aria-hidden>?</span>

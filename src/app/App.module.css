@@ -1,0 +1,89 @@
+.app {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(1200px 700px at 20% 10%, rgba(124, 243, 200, 0.08), transparent 60%),
+    radial-gradient(900px 600px at 90% 90%, rgba(155, 140, 255, 0.1), transparent 60%),
+    var(--bg);
+}
+
+.stage {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: crosshair;
+}
+
+.vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 55%, rgba(5, 7, 10, 0.55) 100%);
+}
+
+.sceneLoading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.header {
+  position: absolute;
+  top: calc(16px + var(--safe-top));
+  left: calc(18px + var(--safe-left));
+  pointer-events: none;
+  max-width: min(420px, 60vw);
+}
+
+.title {
+  margin: 0;
+  font-size: clamp(1.1rem, 2.4vw, 1.5rem);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.subtitle {
+  margin: 2px 0 0;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.privacy {
+  position: absolute;
+  bottom: calc(10px + var(--safe-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  font-size: 0.72rem;
+  color: var(--muted);
+  text-align: center;
+  pointer-events: none;
+}
+
+.fallback {
+  display: grid;
+  place-content: center;
+  min-height: 100%;
+  padding: 24px;
+  max-width: 560px;
+  margin: 0 auto;
+  text-align: center;
+}
+
+.fallback p {
+  color: var(--muted);
+}
+
+@media (max-width: 720px) {
+  .subtitle {
+    display: none;
+  }
+}

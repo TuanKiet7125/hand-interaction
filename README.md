@@ -24,6 +24,7 @@ Video được xử lý cục bộ trên thiết bị; không được tải lê
 | Xoay cổ tay khi đang cầm | Xoay vật quanh trục nhìn |
 | Mở ngón | Thả vật (vật lơ lửng tại chỗ, không trọng lực); vung tay rồi mở ngón để ném |
 | Vuốt nhanh tay (không chụm) qua vật | Vật quay theo hướng vuốt, như gạt quả địa cầu |
+| Bật chế độ **2 tay** | Mỗi tay có con trỏ riêng và cầm/kéo/ném/vuốt một vật độc lập |
 | Không có camera | Dùng chuột/cảm ứng: nhấn giữ = chụm |
 | Nút **Ẩn chữ** hoặc phím **H** | Ẩn/hiện tiêu đề, bảng trạng thái và dòng bảo mật (được nhớ lại lần sau) |
 
@@ -81,7 +82,7 @@ src/
 
 - **Ánh xạ toạ độ**: landmark ở toạ độ khung video gốc. [coordinateMapping.ts](src/features/interaction/coordinateMapping.ts) tái hiện đúng `object-fit: cover` và phép mirror của CSS, rồi chuyển sang NDC cho `Raycaster`. Overlay 2D và con trỏ 3D dùng cùng một phép biến đổi nên luôn khớp với hình camera.
 - **Pinch**: khoảng cách ngón cái–ngón trỏ chia cho khoảng cách cổ tay → khớp giữa ngón giữa, nên ngưỡng ổn định ở gần lẫn xa camera. Hysteresis: bắt đầu `< 0.30`, giữ tới khi `> 0.48` ([gestures.ts](src/features/hand-tracking/gestures.ts)).
-- **State machine** `NO_HAND → TRACKING → GRABBING` trong [useGrabInteraction.ts](src/features/interaction/useGrabInteraction.ts): chỉ một vật được cầm; khi cầm body chuyển sang `KinematicPositionBased` và đi theo giao điểm của tia với mặt phẳng hướng camera tại độ sâu lúc nhặt; khi thả chuyển lại `Dynamic` với vận tốc tính từ 120 ms mẫu gần nhất (giới hạn 14 m/s). Mất tay quá 300 ms thì thả an toàn.
+- **State machine** `NO_HAND → TRACKING → GRABBING` trong [useGrabInteraction.ts](src/features/interaction/useGrabInteraction.ts), chạy riêng cho từng tay (agent). Mỗi frame, tay được ghép với agent dùng lần trước theo nhãn trái/phải và vị trí con trỏ gần nhất, nên hai tay không đổi vật cho nhau; một vật chỉ được một tay cầm; khi cầm body chuyển sang `KinematicPositionBased` và đi theo giao điểm của tia với mặt phẳng hướng camera tại độ sâu lúc nhặt; khi thả chuyển lại `Dynamic` với vận tốc tính từ 120 ms mẫu gần nhất (giới hạn 14 m/s). Mất tay quá 300 ms thì thả an toàn.
 - **Chọn vật**: raycast trúng mesh trước; nếu không trúng thì chọn vật gần con trỏ nhất trên màn hình (bán kính 0.16 NDC) để dễ cầm bằng tay.
 - **Hiệu năng**: video 640×480, 30 fps; chỉ detect khi có frame video mới; nếu inference trung bình > 45 ms thì detect cách một frame. GPU delegate, tự lùi về CPU nếu lỗi. Bundle three/rapier được lazy-load sau khi UI hiển thị.
 - **Fallback**: không có WebGL → màn hình giải thích; không có camera / không phải HTTPS / bị từ chối quyền → thông báo rõ và vẫn chơi được bằng chuột/cảm ứng.
@@ -98,6 +99,6 @@ src/
 
 ## Hướng phát triển
 
-- Tay thứ hai xoay/scale vật (hiện bật được nhận diện 2 tay, tay nào chụm sẽ điều khiển).
+- Hai tay cùng cầm một vật để xoay/scale.
 - Gesture Recognizer cho menu không chạm (Open_Palm → reset, Victory → đổi scene…).
 - Nhiều preset scene, âm thanh/haptic, lưu tuỳ chọn vào `localStorage`.

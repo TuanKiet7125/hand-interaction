@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useRapier } from '@react-three/rapier';
-import { Plane, Quaternion, Raycaster, Vector2, Vector3, type Camera, type Object3D } from 'three';
-import { clamp, wrapAngle } from '../../lib/math';
+import { Plane, Quaternion, Raycaster, Vector2, Vector3, type Object3D } from 'three';
+import { clamp, wrapAngle, type Vec2 } from '../../lib/math';
 import { AngleSmoother, PointSmoother } from '../hand-tracking/smoothing';
 import { MIDDLE_FINGER_MCP, WRIST } from '../hand-tracking/gestures';
-import type { TrackedHand } from '../hand-tracking/types';
-import { liveHand, livePointer, useInteractionStore } from '../../store/interactionStore';
+import type { HandLabel } from '../hand-tracking/types';
+import { liveHand, livePointer, useInteractionStore, type InputSource } from '../../store/interactionStore';
 import { sceneBounds, CAMERA_TARGET } from '../../scene/bounds';
 import { stageToNdc, videoToStage, type VideoLayout } from './coordinateMapping';
 import {
@@ -17,6 +17,9 @@ import {
   type VelocitySample,
 } from './interactionTypes';
 import type { HandCursorHandle } from '../../scene/HandCursor';
+
+/** One agent per hand: each has its own cursor, grab and gesture state. */
+export const MAX_AGENTS = 2;
 
 const LOST_HAND_RELEASE_MS = 300;
 const THROW_MULTIPLIER = 1.2;
@@ -37,25 +40,60 @@ const SWIPE_RADIUS = 0.5; // approximate object radius
 const MAX_SPIN = 18; // rad / s
 const SWIPE_MAX_GAP_MS = 120;
 
-function chooseHand(hands: TrackedHand[], preferred: string | null): TrackedHand | null {
-  if (hands.length === 0) return null;
-  if (preferred) {
-    const same = hands.find((h) => h.label === preferred);
-    if (same) return same;
-  }
-  return hands.find((h) => h.pinching) ?? hands[0];
+/** Hand-to-agent matching: penalty when a hand's label differs from the agent's last one. */
+const LABEL_MISMATCH_COST = 0.6;
+/** Cost of giving a hand to an agent that has no previous position. */
+const FRESH_AGENT_COST = 0.5;
+
+interface SwipeState {
+  id: string;
+  point: Vector3;
+  t: number;
+  velocity: Vector3;
 }
 
-function readInput(width: number, height: number, preferredHand: string | null): InputSample | null {
-  const hand = chooseHand(liveHand.hands, preferredHand);
-  if (hand) {
-    const layout: VideoLayout = {
-      videoWidth: liveHand.videoWidth,
-      videoHeight: liveHand.videoHeight,
-      stageWidth: width,
-      stageHeight: height,
-      mirrored: liveHand.mirrored,
-    };
+interface Agent {
+  mode: InteractionMode;
+  grab: GrabState | null;
+  hoveredId: string | null;
+  prevPinch: boolean;
+  lostAt: number | null;
+  smoother: PointSmoother;
+  rollSmoother: AngleSmoother;
+  swipe: SwipeState | null;
+  raycaster: Raycaster;
+  /** Last cursor position and hand label, used to keep each hand on the same agent. */
+  lastNdc: Vec2 | null;
+  lastLabel: HandLabel | null;
+  source: InputSource;
+}
+
+function createAgent(): Agent {
+  return {
+    mode: 'NO_HAND',
+    grab: null,
+    hoveredId: null,
+    prevPinch: false,
+    lostAt: null,
+    smoother: new PointSmoother(),
+    rollSmoother: new AngleSmoother(),
+    swipe: null,
+    raycaster: new Raycaster(),
+    lastNdc: null,
+    lastLabel: null,
+    source: 'none',
+  };
+}
+
+function readHandSamples(width: number, height: number): InputSample[] {
+  const layout: VideoLayout = {
+    videoWidth: liveHand.videoWidth,
+    videoHeight: liveHand.videoHeight,
+    stageWidth: width,
+    stageHeight: height,
+    mirrored: liveHand.mirrored,
+  };
+  return liveHand.hands.slice(0, MAX_AGENTS).map((hand) => {
     const p = videoToStage(hand.pinchPoint.x, hand.pinchPoint.y, layout);
     const wrist = videoToStage(hand.landmarks[WRIST].x, hand.landmarks[WRIST].y, layout);
     const mcp = videoToStage(hand.landmarks[MIDDLE_FINGER_MCP].x, hand.landmarks[MIDDLE_FINGER_MCP].y, layout);
@@ -66,17 +104,55 @@ function readInput(width: number, height: number, preferredHand: string | null):
       roll: Math.atan2(mcp.y - wrist.y, mcp.x - wrist.x),
       handLabel: hand.label,
     };
+  });
+}
+
+function matchCost(sample: InputSample, agent: Agent): number {
+  let cost = agent.lastNdc
+    ? Math.hypot(sample.ndc.x - agent.lastNdc.x, sample.ndc.y - agent.lastNdc.y)
+    : FRESH_AGENT_COST;
+  if (agent.lastLabel && sample.handLabel && sample.handLabel !== agent.lastLabel) cost += LABEL_MISMATCH_COST;
+  return cost;
+}
+
+/**
+ * Gives each agent at most one input this frame. Hands are matched to the
+ * agent they used last (same label, nearest cursor), so two hands never swap
+ * the objects they hold. With no hands, the mouse/touch pointer drives agent 0.
+ */
+function assignInputs(agents: Agent[], width: number, height: number): (InputSample | null)[] {
+  const result: (InputSample | null)[] = agents.map(() => null);
+  const hands = readHandSamples(width, height);
+
+  if (hands.length === 0) {
+    if (livePointer.active || livePointer.down) {
+      result[0] = {
+        source: 'pointer',
+        ndc: stageToNdc(livePointer.x, livePointer.y, width, height),
+        pinching: livePointer.down,
+        roll: null,
+        handLabel: null,
+      };
+    }
+    return result;
   }
-  if (livePointer.active || livePointer.down) {
-    return {
-      source: 'pointer',
-      ndc: stageToNdc(livePointer.x, livePointer.y, width, height),
-      pinching: livePointer.down,
-      roll: null,
-      handLabel: null,
-    };
+
+  if (hands.length === 1) {
+    const costs = agents.map((agent) => matchCost(hands[0], agent));
+    result[costs[0] <= costs[1] ? 0 : 1] = hands[0];
+    return result;
   }
-  return null;
+
+  const straight = matchCost(hands[0], agents[0]) + matchCost(hands[1], agents[1]);
+  const swapped = matchCost(hands[0], agents[1]) + matchCost(hands[1], agents[0]);
+  if (straight <= swapped) {
+    result[0] = hands[0];
+    result[1] = hands[1];
+  } else {
+    result[0] = hands[1];
+    result[1] = hands[0];
+  }
+  return result;
 }
 
 function clampToBounds(v: Vector3) {
@@ -105,17 +181,18 @@ interface PickResult {
 }
 
 /**
- * Turns hand (or pointer) input into grab / move / rotate / throw on the
- * registered rigid bodies. Runs once per render frame inside <Physics>.
+ * Turns hand (or pointer) input into grab / move / rotate / throw / spin on
+ * the registered rigid bodies. Each hand is an independent agent with its
+ * own cursor, so two hands can hold two objects at once. Runs once per render
+ * frame inside <Physics>.
  */
-export function useGrabInteraction(cursorRef: RefObject<HandCursorHandle | null>) {
+export function useGrabInteraction(cursorRefs: RefObject<HandCursorHandle | null>[]) {
   const camera = useThree((s) => s.camera);
   const size = useThree((s) => s.size);
   const { rapier } = useRapier();
 
   const tmp = useMemo(
     () => ({
-      raycaster: new Raycaster(),
       ndc: new Vector2(),
       hit: new Vector3(),
       target: new Vector3(),
@@ -128,89 +205,87 @@ export function useGrabInteraction(cursorRef: RefObject<HandCursorHandle | null>
       cursorPlane: new Plane(),
       rollQuat: new Quaternion(),
       meshes: [] as Object3D[],
+      hovered: [] as string[],
+      grabbed: [] as string[],
     }),
     [],
   );
 
-  const state = useRef({
-    mode: 'NO_HAND' as InteractionMode,
-    grab: null as GrabState | null,
-    prevPinch: false,
-    lostAt: null as number | null,
-    smoother: new PointSmoother(),
-    rollSmoother: new AngleSmoother(),
-    /** Last cursor contact point on the hovered object's camera-facing plane. */
-    swipe: null as { id: string; point: Vector3; t: number; velocity: Vector3 } | null,
-  });
+  const agents = useRef<Agent[]>(Array.from({ length: MAX_AGENTS }, createAgent));
 
-  const actions = useMemo(() => {
-    const releaseGrab = (withVelocity: boolean) => {
-      const s = state.current;
-      const grab = s.grab;
-      if (!grab) return;
-      s.grab = null;
-      useInteractionStore.getState().setGrabbed(null);
-      const entry = draggableRegistry.get(grab.id);
-      if (!entry) return;
-      try {
-        entry.body.setBodyType(rapier.RigidBodyType.Dynamic, true);
-        const v = withVelocity ? computeThrowVelocity(grab.samples, tmp.velocity) : tmp.velocity.set(0, 0, 0);
-        entry.body.setLinvel({ x: v.x, y: v.y, z: v.z }, true);
-        // A little spin in the direction of travel (ω = up × v · k).
-        entry.body.setAngvel({ x: v.z * 0.15, y: 0, z: -v.x * 0.15 }, true);
-      } catch {
-        /* body was removed together with the physics world (reset) */
-      }
+  const grabbedByOthers = (self: Agent, id: string) =>
+    agents.current.some((a) => a !== self && a.grab?.id === id);
+
+  const releaseGrab = (agent: Agent, withVelocity: boolean) => {
+    const grab = agent.grab;
+    if (!grab) return;
+    agent.grab = null;
+    const entry = draggableRegistry.get(grab.id);
+    if (!entry) return;
+    try {
+      entry.body.setBodyType(rapier.RigidBodyType.Dynamic, true);
+      const v = withVelocity ? computeThrowVelocity(grab.samples, tmp.velocity) : tmp.velocity.set(0, 0, 0);
+      entry.body.setLinvel({ x: v.x, y: v.y, z: v.z }, true);
+      // A little spin in the direction of travel (ω = up × v · k).
+      entry.body.setAngvel({ x: v.z * 0.15, y: 0, z: -v.x * 0.15 }, true);
+    } catch {
+      /* body was removed together with the physics world (reset) */
+    }
+  };
+
+  const beginGrab = (agent: Agent, id: string, input: InputSample, now: number) => {
+    const entry = draggableRegistry.get(id);
+    if (!entry || grabbedByOthers(agent, id)) return;
+    const t = entry.body.translation();
+    const position = new Vector3(t.x, t.y, t.z);
+    const r = entry.body.rotation();
+
+    entry.body.setBodyType(rapier.RigidBodyType.KinematicPositionBased, true);
+    entry.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    entry.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+
+    camera.getWorldDirection(tmp.cameraDir);
+    const rollAxis = tmp.cameraDir.clone().negate();
+    const plane = new Plane().setFromNormalAndCoplanarPoint(rollAxis, position);
+    const hit = agent.raycaster.ray.intersectPlane(plane, new Vector3()) ?? position.clone();
+
+    agent.rollSmoother.reset();
+    agent.swipe = null;
+    agent.grab = {
+      id,
+      handLabel: input.handLabel,
+      plane,
+      offset: position.clone().sub(hit),
+      startRotation: new Quaternion(r.x, r.y, r.z, r.w),
+      rollAxis,
+      lastRoll: input.roll === null ? null : agent.rollSmoother.next(input.roll),
+      rollAccum: 0,
+      samples: [{ x: position.x, y: position.y, z: position.z, t: now }],
     };
-
-    const beginGrab = (id: string, input: InputSample, cam: Camera, now: number) => {
-      const entry = draggableRegistry.get(id);
-      if (!entry) return;
-      const s = state.current;
-      const t = entry.body.translation();
-      const position = new Vector3(t.x, t.y, t.z);
-      const r = entry.body.rotation();
-
-      entry.body.setBodyType(rapier.RigidBodyType.KinematicPositionBased, true);
-      entry.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
-      entry.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
-
-      cam.getWorldDirection(tmp.cameraDir);
-      const rollAxis = tmp.cameraDir.clone().negate();
-      const plane = new Plane().setFromNormalAndCoplanarPoint(rollAxis, position);
-      const hit = tmp.raycaster.ray.intersectPlane(plane, new Vector3()) ?? position.clone();
-
-      s.rollSmoother.reset();
-      s.grab = {
-        id,
-        handLabel: input.handLabel,
-        plane,
-        offset: position.clone().sub(hit),
-        startRotation: new Quaternion(r.x, r.y, r.z, r.w),
-        rollAxis,
-        lastRoll: input.roll === null ? null : s.rollSmoother.next(input.roll),
-        rollAccum: 0,
-        samples: [{ x: position.x, y: position.y, z: position.z, t: now }],
-      };
-      useInteractionStore.getState().setGrabbed(id);
-    };
-
-    return { releaseGrab, beginGrab };
-  }, [rapier, tmp]);
+  };
 
   // Release safely if the controller unmounts mid-grab (e.g. scene reset).
-  useEffect(() => () => actions.releaseGrab(false), [actions]);
+  useEffect(
+    () => () => {
+      agents.current.forEach((agent) => releaseGrab(agent, false));
+      useInteractionStore.getState().setGrabbed([]);
+    },
+    [],
+  );
 
-  const pick = (ndcX: number, ndcY: number, aspect: number): PickResult | null => {
+  const pick = (agent: Agent, ndcX: number, ndcY: number, aspect: number): PickResult | null => {
     tmp.meshes.length = 0;
-    draggableRegistry.forEach((entry) => tmp.meshes.push(entry.mesh));
-    const hits = tmp.raycaster.intersectObjects(tmp.meshes, false);
+    draggableRegistry.forEach((entry, id) => {
+      if (!grabbedByOthers(agent, id)) tmp.meshes.push(entry.mesh);
+    });
+    const hits = agent.raycaster.intersectObjects(tmp.meshes, false);
     const first = hits.find((h) => typeof h.object.userData.draggableId === 'string');
-    if (first) return { id: first.object.userData.draggableId as string, point: first.point };
+    if (first) return { id: first.object.userData.draggableId as string, point: first.point.clone() };
 
     let best: PickResult | null = null;
     let bestDistance = PICK_RADIUS;
     for (const [id, entry] of draggableRegistry) {
+      if (grabbedByOthers(agent, id)) continue;
       const t = entry.body.translation();
       tmp.projected.set(t.x, t.y, t.z).project(camera);
       const d = Math.hypot((tmp.projected.x - ndcX) * aspect, tmp.projected.y - ndcY);
@@ -227,21 +302,20 @@ export function useGrabInteraction(cursorRef: RefObject<HandCursorHandle | null>
    * tracked on a camera-facing plane through the object, and the hand's
    * sliding velocity v there gives the spin ω = (n × v) / r, n toward camera.
    */
-  const swipeSpin = (id: string | null, now: number) => {
-    const s = state.current;
+  const swipeSpin = (agent: Agent, id: string | null, now: number) => {
     const entry = id ? draggableRegistry.get(id) : undefined;
     if (!id || !entry) {
-      s.swipe = null;
+      agent.swipe = null;
       return;
     }
     const t = entry.body.translation();
     camera.getWorldDirection(tmp.cameraDir).negate(); // n: toward the camera
     tmp.swipePlane.setFromNormalAndCoplanarPoint(tmp.cameraDir, tmp.projected.set(t.x, t.y, t.z));
-    if (!tmp.raycaster.ray.intersectPlane(tmp.swipePlane, tmp.swipeHit)) return;
+    if (!agent.raycaster.ray.intersectPlane(tmp.swipePlane, tmp.swipeHit)) return;
 
-    const prev = s.swipe;
+    const prev = agent.swipe;
     if (!prev || prev.id !== id || now - prev.t > SWIPE_MAX_GAP_MS) {
-      s.swipe = { id, point: tmp.swipeHit.clone(), t: now, velocity: new Vector3() };
+      agent.swipe = { id, point: tmp.swipeHit.clone(), t: now, velocity: new Vector3() };
       return;
     }
     const dt = (now - prev.t) / 1000;
@@ -262,7 +336,7 @@ export function useGrabInteraction(cursorRef: RefObject<HandCursorHandle | null>
 
   const respawnFallen = () => {
     draggableRegistry.forEach((entry, id) => {
-      if (state.current.grab?.id === id) return;
+      if (agents.current.some((a) => a.grab?.id === id)) return;
       if (entry.body.translation().y < FALL_LIMIT_Y) {
         const [x, y, z] = entry.spawn;
         entry.body.setTranslation({ x, y, z }, true);
@@ -272,97 +346,109 @@ export function useGrabInteraction(cursorRef: RefObject<HandCursorHandle | null>
     });
   };
 
-  useFrame(() => {
-    const now = performance.now();
-    const s = state.current;
-    const store = useInteractionStore.getState();
-    const cursor = cursorRef.current;
-    respawnFallen();
-
-    const input = readInput(size.width, size.height, s.grab?.handLabel ?? null);
-
+  /** Runs the NO_HAND / TRACKING / GRABBING state machine for one agent. */
+  const updateAgent = (agent: Agent, input: InputSample | null, cursor: HandCursorHandle | null, now: number) => {
     // ── NO_HAND ───────────────────────────────────────────────
     if (!input) {
-      if (s.grab) {
-        s.lostAt ??= now;
-        if (now - s.lostAt > LOST_HAND_RELEASE_MS) actions.releaseGrab(false);
+      if (agent.grab) {
+        agent.lostAt ??= now;
+        if (now - agent.lostAt > LOST_HAND_RELEASE_MS) releaseGrab(agent, false);
       }
-      if (!s.grab) s.mode = 'NO_HAND';
-      s.prevPinch = false;
-      s.swipe = null;
-      s.smoother.reset();
-      store.setHovered(null);
-      store.setInputSource('none');
+      if (!agent.grab) {
+        agent.mode = 'NO_HAND';
+        agent.lastNdc = null;
+      }
+      agent.prevPinch = false;
+      agent.swipe = null;
+      agent.hoveredId = null;
+      agent.source = 'none';
+      agent.smoother.reset();
       cursor?.update(null, false, 'idle');
       return;
     }
 
-    s.lostAt = null;
-    store.setInputSource(input.source);
-    const p = s.smoother.next(input.ndc.x, input.ndc.y, now);
+    agent.lostAt = null;
+    agent.source = input.source;
+    if (input.handLabel) agent.lastLabel = input.handLabel;
+    const p = agent.smoother.next(input.ndc.x, input.ndc.y, now);
+    agent.lastNdc = p;
     tmp.ndc.set(p.x, p.y);
-    tmp.raycaster.setFromCamera(tmp.ndc, camera);
-    const pinchStarted = input.pinching && !s.prevPinch;
-    s.prevPinch = input.pinching;
+    agent.raycaster.setFromCamera(tmp.ndc, camera);
+    const pinchStarted = input.pinching && !agent.prevPinch;
+    agent.prevPinch = input.pinching;
 
     // ── GRABBING ──────────────────────────────────────────────
-    const grab = s.grab;
+    const grab = agent.grab;
     if (grab) {
       const entry = draggableRegistry.get(grab.id);
       if (!entry) {
-        s.grab = null;
-        store.setGrabbed(null);
+        agent.grab = null;
+      } else if (!input.pinching) {
+        releaseGrab(agent, true);
       } else {
-        if (!input.pinching) {
-          actions.releaseGrab(true);
-        } else {
-          if (tmp.raycaster.ray.intersectPlane(grab.plane, tmp.hit)) {
-            grab.offset.multiplyScalar(OFFSET_DECAY);
-            tmp.target.copy(tmp.hit).add(grab.offset);
-            clampToBounds(tmp.target);
-            entry.body.setNextKinematicTranslation(tmp.target);
+        if (agent.raycaster.ray.intersectPlane(grab.plane, tmp.hit)) {
+          grab.offset.multiplyScalar(OFFSET_DECAY);
+          tmp.target.copy(tmp.hit).add(grab.offset);
+          clampToBounds(tmp.target);
+          entry.body.setNextKinematicTranslation(tmp.target);
 
-            // Rolling the hand rotates the object around the view axis.
-            if (input.roll !== null && grab.lastRoll !== null) {
-              const roll = s.rollSmoother.next(input.roll);
-              grab.rollAccum += wrapAngle(roll - grab.lastRoll);
-              grab.lastRoll = roll;
-              tmp.rollQuat.setFromAxisAngle(grab.rollAxis, -grab.rollAccum).multiply(grab.startRotation);
-              entry.body.setNextKinematicRotation(tmp.rollQuat);
-            }
-
-            grab.samples.push({ x: tmp.target.x, y: tmp.target.y, z: tmp.target.z, t: now });
-            if (grab.samples.length > MAX_VELOCITY_SAMPLES) grab.samples.shift();
-            cursor?.update(tmp.hit, true, 'grab');
+          // Rolling the hand rotates the object around the view axis.
+          if (input.roll !== null && grab.lastRoll !== null) {
+            const roll = agent.rollSmoother.next(input.roll);
+            grab.rollAccum += wrapAngle(roll - grab.lastRoll);
+            grab.lastRoll = roll;
+            tmp.rollQuat.setFromAxisAngle(grab.rollAxis, -grab.rollAccum).multiply(grab.startRotation);
+            entry.body.setNextKinematicRotation(tmp.rollQuat);
           }
-          s.mode = 'GRABBING';
-          store.setHovered(grab.id);
-          return;
+
+          grab.samples.push({ x: tmp.target.x, y: tmp.target.y, z: tmp.target.z, t: now });
+          if (grab.samples.length > MAX_VELOCITY_SAMPLES) grab.samples.shift();
+          cursor?.update(tmp.hit, true, 'grab');
         }
+        agent.mode = 'GRABBING';
+        agent.hoveredId = grab.id;
+        return;
       }
     }
 
     // ── TRACKING ──────────────────────────────────────────────
-    s.mode = 'TRACKING';
-    const picked = pick(p.x, p.y, size.width / size.height);
-    store.setHovered(picked?.id ?? null);
+    agent.mode = 'TRACKING';
+    const picked = pick(agent, p.x, p.y, size.width / size.height);
+    agent.hoveredId = picked?.id ?? null;
 
     let cursorPoint: Vector3 | null = picked?.point ?? null;
     if (!cursorPoint) {
       camera.getWorldDirection(tmp.cameraDir);
-      tmp.cursorPlane.setFromNormalAndCoplanarPoint(
-        tmp.cameraDir.negate(),
-        tmp.target.set(0, CAMERA_TARGET[1], 0),
-      );
-      cursorPoint = tmp.raycaster.ray.intersectPlane(tmp.cursorPlane, tmp.hit);
+      tmp.cursorPlane.setFromNormalAndCoplanarPoint(tmp.cameraDir.negate(), tmp.target.set(0, CAMERA_TARGET[1], 0));
+      cursorPoint = agent.raycaster.ray.intersectPlane(tmp.cursorPlane, tmp.hit);
     }
     cursor?.update(cursorPoint, input.pinching, picked ? 'hover' : 'idle');
 
     if (pinchStarted && picked) {
-      s.swipe = null;
-      actions.beginGrab(picked.id, input, camera, now);
-      return;
+      beginGrab(agent, picked.id, input, now);
+      if (agent.grab) return;
     }
-    swipeSpin(picked && picked.point && !input.pinching ? picked.id : null, now);
+    swipeSpin(agent, picked && picked.point && !input.pinching ? picked.id : null, now);
+  };
+
+  useFrame(() => {
+    const now = performance.now();
+    respawnFallen();
+
+    const list = agents.current;
+    const inputs = assignInputs(list, size.width, size.height);
+    list.forEach((agent, i) => updateAgent(agent, inputs[i], cursorRefs[i]?.current ?? null, now));
+
+    // Publish a compact summary for the UI (store setters ignore unchanged lists).
+    tmp.hovered.length = 0;
+    tmp.grabbed.length = 0;
+    for (const agent of list) {
+      if (agent.hoveredId && !tmp.hovered.includes(agent.hoveredId)) tmp.hovered.push(agent.hoveredId);
+      if (agent.grab) tmp.grabbed.push(agent.grab.id);
+    }
+    const store = useInteractionStore.getState();
+    store.setHovered([...tmp.hovered].sort());
+    store.setGrabbed([...tmp.grabbed].sort());
+    store.setInputSource(list.some((a) => a.source === 'hand') ? 'hand' : list[0].source);
   });
 }

@@ -7,14 +7,15 @@ function useStatusMessage(): { text: string; tone: 'info' | 'busy' | 'error' | '
   if (s.modelError) return { text: s.modelError, tone: 'error' };
   if (s.cameraStatus === 'starting') return { text: 'Đang mở camera… hãy cho phép quyền camera nếu trình duyệt hỏi.', tone: 'busy' };
   if (s.cameraStatus === 'running' && s.modelStatus === 'loading') return { text: 'Đang tải model AI nhận diện tay…', tone: 'busy' };
-  if (s.grabbedId) {
+  if (s.grabbedIds.length === 2) return { text: 'Đang cầm 2 vật — mỗi tay điều khiển một vật.', tone: 'ok' };
+  if (s.grabbedIds.length > 0) {
     return s.inputSource === 'hand'
       ? { text: 'Đang cầm — di chuyển tay để kéo, xoay cổ tay để xoay, mở ngón để thả hoặc vung tay để ném.', tone: 'ok' }
       : { text: 'Đang cầm — kéo để di chuyển, thả chuột nhanh để ném.', tone: 'ok' };
   }
   if (s.cameraStatus === 'running') {
     if (s.tracking.hands.length === 0) return { text: 'Đưa bàn tay vào khung hình.', tone: 'info' };
-    if (s.hoveredId) return { text: 'Chụm ngón cái và ngón trỏ để cầm vật — hoặc vuốt qua để làm nó quay.', tone: 'ok' };
+    if (s.hoveredIds.length > 0) return { text: 'Chụm ngón cái và ngón trỏ để cầm vật — hoặc vuốt qua để làm nó quay.', tone: 'ok' };
     return { text: 'Di chuyển con trỏ tới một vật thể.', tone: 'info' };
   }
   return { text: 'Bấm “Bật camera” để điều khiển bằng tay — hoặc dùng chuột/cảm ứng để thử ngay.', tone: 'info' };

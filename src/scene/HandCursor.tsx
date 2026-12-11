@@ -44,6 +44,11 @@ export function HandCursor({ ref }: { ref: Ref<HandCursorHandle> }) {
 
   return (
     <group ref={group} visible={false} renderOrder={10}>
+      {/* Dark halo keeps the cursor readable over objects of the same color. */}
+      <mesh renderOrder={9}>
+        <ringGeometry args={[0.17, 0.3, 48]} />
+        <meshBasicMaterial color="#05070a" transparent opacity={0.55} depthTest={false} />
+      </mesh>
       <mesh renderOrder={10}>
         <ringGeometry args={[0.2, 0.26, 48]} />
         <meshBasicMaterial ref={ringMaterial} transparent opacity={0.95} depthTest={false} />

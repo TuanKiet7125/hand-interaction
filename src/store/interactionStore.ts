@@ -30,8 +30,9 @@ interface InteractionState {
   hideOverlays: boolean;
   tracking: TrackingSummary;
   inputSource: InputSource;
-  hoveredId: string | null;
-  grabbedId: string | null;
+  /** Objects under any cursor / held by any hand (one entry per hand). */
+  hoveredIds: string[];
+  grabbedIds: string[];
   resetKey: number;
 
   setCamera: (status: CameraStatus, error?: string | null) => void;
@@ -43,10 +44,12 @@ interface InteractionState {
   toggleOverlays: () => void;
   setTracking: (tracking: TrackingSummary) => void;
   setInputSource: (source: InputSource) => void;
-  setHovered: (id: string | null) => void;
-  setGrabbed: (id: string | null) => void;
+  setHovered: (ids: string[]) => void;
+  setGrabbed: (ids: string[]) => void;
   resetScene: () => void;
 }
+
+const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((id, i) => id === b[i]);
 
 const HIDE_OVERLAYS_KEY = 'hand-lab:hide-overlays';
 
@@ -72,8 +75,8 @@ export const useInteractionStore = create<InteractionState>((set, get) => ({
   hideOverlays: readHideOverlays(),
   tracking: EMPTY_TRACKING,
   inputSource: 'none',
-  hoveredId: null,
-  grabbedId: null,
+  hoveredIds: [],
+  grabbedIds: [],
   resetKey: 0,
 
   setCamera: (cameraStatus, cameraError = null) =>
@@ -99,13 +102,13 @@ export const useInteractionStore = create<InteractionState>((set, get) => ({
   setInputSource: (inputSource) => {
     if (get().inputSource !== inputSource) set({ inputSource });
   },
-  setHovered: (hoveredId) => {
-    if (get().hoveredId !== hoveredId) set({ hoveredId });
+  setHovered: (hoveredIds) => {
+    if (!sameIds(get().hoveredIds, hoveredIds)) set({ hoveredIds });
   },
-  setGrabbed: (grabbedId) => {
-    if (get().grabbedId !== grabbedId) set({ grabbedId });
+  setGrabbed: (grabbedIds) => {
+    if (!sameIds(get().grabbedIds, grabbedIds)) set({ grabbedIds });
   },
-  resetScene: () => set((s) => ({ resetKey: s.resetKey + 1, hoveredId: null, grabbedId: null })),
+  resetScene: () => set((s) => ({ resetKey: s.resetKey + 1, hoveredIds: [], grabbedIds: [] })),
 }));
 
 /** High-frequency hand data, shared outside React (see HandFrame). */

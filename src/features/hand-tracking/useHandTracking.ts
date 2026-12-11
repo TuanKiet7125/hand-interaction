@@ -48,7 +48,8 @@ export function useHandTracking(videoRef: RefObject<HTMLVideoElement | null>) {
       const hands: TrackedHand[] = result.landmarks.map((landmarks, i) => {
         const category = categories[i]?.[0];
         const label = toUserLabel(category?.categoryName, mirrored);
-        const key = `${label}-${label === 'Unknown' ? i : ''}`;
+        const duplicate = categories.some((c, j) => j !== i && toUserLabel(c[0]?.categoryName, mirrored) === label);
+        const key = label === 'Unknown' || duplicate ? `${label}-${i}` : label;
         const { ratio, point } = measurePinch(landmarks, aspect);
         const pinching = nextPinchState(pinchState.get(key) ?? false, ratio);
         pinchState.set(key, pinching);

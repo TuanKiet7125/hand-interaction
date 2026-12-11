@@ -35,8 +35,8 @@ function Geometry({ kind }: { kind: ShapeKind }) {
  * body (type, translation) while it is held.
  */
 function ObjectMesh({ id, kind, color, meshRef }: Omit<DraggableObjectProps, 'position'> & { meshRef: RefObject<Mesh | null> }) {
-  const hovered = useInteractionStore((s) => s.hoveredId === id);
-  const grabbed = useInteractionStore((s) => s.grabbedId === id);
+  const hovered = useInteractionStore((s) => s.hoveredIds.includes(id));
+  const grabbed = useInteractionStore((s) => s.grabbedIds.includes(id));
 
   useFrame(() => {
     const mesh = meshRef.current;
@@ -76,7 +76,7 @@ export const DraggableObject = memo(function DraggableObject({ id, kind, color, 
   // hover gently without drifting away. Skipped while held.
   useFrame(({ clock }, delta) => {
     const b = body.current;
-    if (!b || useInteractionStore.getState().grabbedId === id) return;
+    if (!b || useInteractionStore.getState().grabbedIds.includes(id)) return;
     const accel = Math.cos(clock.elapsedTime * 1.3 + phase) * 0.35;
     b.applyImpulse({ x: 0, y: accel * b.mass() * Math.min(delta, 0.05), z: 0 }, true);
   });
